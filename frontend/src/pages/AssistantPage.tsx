@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Empty, Input, Space, Spin, Typography } from 'antd'
+import { Alert, Button, Card, Empty, Input, Space, Spin, Tag, Typography } from 'antd'
 import { AppstoreAddOutlined, ClearOutlined, SendOutlined } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import type { DatasetMeta, NLGenerateResult } from '../types'
-import { generateVis } from '../api/client'
+import { streamGenerateVis } from '../api/client'
 import { useDashboard } from '../store/DashboardContext'
 
 interface Props {
@@ -13,6 +13,10 @@ interface Props {
 interface HistoryItem {
   id: string
   query: string
+  stage?: string
+  stageMsg?: string
+  sql?: string
+  rowCount?: number
   result?: NLGenerateResult
   error?: string
 }
@@ -23,6 +27,14 @@ const EXAMPLES = [
   '统计各产品类别的销量占比',
 ]
 
+const STAGE_LABEL: Record<string, string> = {
+  sql: '生成 SQL',
+  fix: '自动修复',
+  chart: '生成图表',
+  done: '完成',
+  error: '失败',
+}
+
 let seq = 0
 
 export default function AssistantPage({ dataset }: Props) {
@@ -30,6 +42,13 @@ export default function AssistantPage({ dataset }: Props) {
   const [loading, setLoading] = useState(false)
   const [history, setHistory] = useState<HistoryItem[]>([])
   const { addCard } = useDashboard()
+
+  const patchItem = (id: string, patch: Partial<HistoryItem>) => {
+    setHistory((h) => h.map((x) => (x.id === id ? { ...x, ...patch } : x)))
+  }
+  const appendSqlToken = (id: string, token: string) => {
+    setHistory((h) => h.map((x) => (x.id === id ? { ...x, sql: (x.sql ?? '') + token } : x)))
+  }
 
   const handleGenerate = async (q?: string) => {
     const text = (q ?? query).trim()
@@ -39,10 +58,17 @@ export default function AssistantPage({ dataset }: Props) {
     const id = `${Date.now()}_${seq++}`
     setHistory((h) => [{ id, query: text }, ...h])
     try {
-      const result = await generateVis(dataset.dataset_id, text)
-      setHistory((h) => h.map((x) => (x.id === id ? { ...x, result } : x)))
+      await streamGenerateVis(dataset.dataset_id, text, {
+        onStage: (stage, message) => patchItem(id, { stage, stageMsg: message }),
+        onToken: (stream, token) => {
+          if (stream === 'sql') appendSqlToken(id, token)
+        },
+        onSqlOk: (sql, rowCount) => patchItem(id, { sql, rowCount }),
+        onDone: (result) => patchItem(id, { result, stage: 'done', stageMsg: '图表已生成' }),
+        onError: (message) => patchItem(id, { error: message, stage: 'error' }),
+      })
     } catch (e) {
-      setHistory((h) => h.map((x) => (x.id === id ? { ...x, error: (e as Error).message } : x)))
+      patchItem(id, { error: (e as Error).message, stage: 'error' })
     } finally {
       setLoading(false)
     }
@@ -99,10 +125,45 @@ export default function AssistantPage({ dataset }: Props) {
       {history.map((item) => (
         <Card key={item.id} style={{ width: '100%' }}>
           <Typography.Text strong>Q：{item.query}</Typography.Text>
+
           {!item.result && !item.error && (
-            <Spin style={{ display: 'block', margin: '24px auto' }} description="AI 正在生成…" />
+            <div style={{ marginTop: 8 }}>
+              <Space size={6}>
+                {item.stage && (
+                  <Tag color={item.stage === 'fix' ? 'orange' : item.stage === 'error' ? 'red' : 'blue'}>
+                    {STAGE_LABEL[item.stage] ?? item.stage}
+                  </Tag>
+                )}
+                {item.stageMsg && <Typography.Text type="secondary">{item.stageMsg}</Typography.Text>}
+                {item.stage !== 'done' && <Spin size="small" />}
+              </Space>
+              {item.sql !== undefined && (
+                <pre
+                  style={{
+                    background: '#f6f8fa',
+                    padding: 8,
+                    borderRadius: 6,
+                    marginTop: 8,
+                    fontSize: 12,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-all',
+                    maxHeight: 200,
+                    overflow: 'auto',
+                    fontFamily: 'Consolas, Menlo, monospace',
+                  }}
+                >
+                  {item.sql}
+                  {item.stage === 'sql' ? '▍' : ''}
+                </pre>
+              )}
+              {item.rowCount !== undefined && (
+                <Typography.Text type="success">✓ 查询返回 {item.rowCount} 行</Typography.Text>
+              )}
+            </div>
           )}
+
           {item.error && <Alert type="error" title={item.error} showIcon style={{ marginTop: 8 }} />}
+
           {item.result && (
             <>
               <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0' }}>

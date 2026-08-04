@@ -6,6 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api import dataset, vis
 from .core.llm_engine import llm
+from .core.logging import setup_logging
+
+setup_logging()
 
 app = FastAPI(title="AutoGraph API", version="0.1.0", description="动态多维数据探索与可视化构建器后端")
 

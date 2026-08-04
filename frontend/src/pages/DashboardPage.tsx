@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Button, Card, Empty, Popconfirm, Space, Tag, Typography } from 'antd'
-import { ClearOutlined, FileImageOutlined, FilePdfOutlined, FilterOutlined } from '@ant-design/icons'
+import { ClearOutlined, FileImageOutlined, FilePdfOutlined, FilterOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import { Responsive, useContainerWidth } from 'react-grid-layout'
 import type { Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
@@ -13,7 +13,7 @@ import { exportDashboardToPng, exportElementToPdf, timestampedName } from '../ut
  * 仪表盘：react-grid-layout v2 可拖拽缩放网格 + 导出 + 交叉联动。
  */
 export default function DashboardPage() {
-  const { cards, clearAll, updateLayout, filterValue, clearFilter } = useDashboard()
+  const { cards, clearAll, updateLayout, filterValue, clearFilter, loadDemo } = useDashboard()
   const { width, containerRef, mounted } = useContainerWidth()
   const gridRef = useRef<HTMLDivElement>(null)
 
@@ -47,6 +47,9 @@ export default function DashboardPage() {
             )}
           </Space>
           <Space wrap>
+            <Button size="small" icon={<PlayCircleOutlined />} onClick={loadDemo}>
+              载入演示
+            </Button>
             <Button
               size="small"
               icon={<FileImageOutlined />}

@@ -67,6 +67,91 @@ export async function generateVis(datasetId: string, query: string): Promise<NLG
   return resp.data
 }
 
+export interface StreamHandlers {
+  onStage?: (stage: string, message: string) => void
+  onToken?: (stream: 'sql' | 'chart', token: string) => void
+  onSqlOk?: (sql: string, rowCount: number) => void
+  onDone?: (result: NLGenerateResponse['data']) => void
+  onError?: (message: string) => void
+}
+
+function handleSseFrame(raw: string, h: StreamHandlers) {
+  let event = 'message'
+  let data = ''
+  for (const line of raw.split('\n')) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    else if (line.startsWith('data:')) data += (data ? '\n' : '') + line.slice(5).trim()
+  }
+  if (!data) return
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(data) as Record<string, unknown>
+  } catch {
+    return
+  }
+  switch (event) {
+    case 'stage':
+      h.onStage?.(String(payload.stage ?? ''), String(payload.message ?? ''))
+      break
+    case 'token':
+      h.onToken?.(payload.stream === 'chart' ? 'chart' : 'sql', String(payload.token ?? ''))
+      break
+    case 'sql_ok':
+      h.onSqlOk?.(String(payload.sql ?? ''), Number(payload.row_count ?? 0))
+      break
+    case 'done':
+      h.onDone?.(payload.data as NLGenerateResponse['data'])
+      break
+    case 'error':
+      h.onError?.(String(payload.message ?? '未知错误'))
+      break
+    default:
+      break
+  }
+}
+
+/** SSE 流式出图：打字机效果展示 SQL 与图表配置生成过程 */
+export async function streamGenerateVis(
+  datasetId: string,
+  query: string,
+  handlers: StreamHandlers,
+): Promise<void> {
+  const res = await fetch(`${BASE}/vis/generate-nl-stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dataset_id: datasetId, query }),
+  })
+  if (!res.ok || !res.body) {
+    let detail = `HTTP ${res.status}`
+    try {
+      const b = await res.json()
+      detail = b.detail ?? detail
+    } catch {
+      /* ignore */
+    }
+    handlers.onError?.(detail)
+    return
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let idx: number
+      while ((idx = buffer.indexOf('\n\n')) >= 0) {
+        const raw = buffer.slice(0, idx)
+        buffer = buffer.slice(idx + 2)
+        handleSseFrame(raw, handlers)
+      }
+    }
+  } catch (e) {
+    handlers.onError?.((e as Error).message)
+  }
+}
+
 /** 后端健康检查 */
 export async function healthCheck(): Promise<boolean> {
   try {

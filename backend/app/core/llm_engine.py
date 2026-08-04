@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, AsyncGenerator
 
 from openai import AsyncOpenAI
 
@@ -51,6 +51,45 @@ class LLMEngine:
             temperature=self._temperature,
         )
         return resp.choices[0].message.content or ""
+
+    async def chat_text_stream(self, system: str, user: str) -> AsyncGenerator[str, None]:
+        """流式文本补全：逐 token 产出内容增量（用于打字机效果）。"""
+        client = self._refresh()
+        stream = await client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            temperature=self._temperature,
+            stream=True,
+        )
+        async for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta.content
+            if delta:
+                yield delta
+
+    async def chat_json_stream(self, system: str, user: str) -> AsyncGenerator[str, None]:
+        """流式 JSON 输出：逐 token 产出（调用方自行累积解析）。"""
+        client = self._refresh()
+        stream = await client.chat.completions.create(
+            model=self._json_model,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            response_format={"type": "json_object"},
+            temperature=self._temperature,
+            stream=True,
+        )
+        async for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta.content
+            if delta:
+                yield delta
 
     async def chat_json(self, system: str, user: str) -> dict[str, Any]:
         """强制 JSON 输出（用于 SQL-to-ECharts Option）。"""

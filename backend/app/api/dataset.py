@@ -8,6 +8,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from ..config import get_settings
 from ..core.duckdb_engine import engine
+from ..core.logging import logger
 from ..models.schemas import UploadResponse
 from ..services import dataset_service
 
@@ -49,6 +50,7 @@ async def upload_dataset(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:  # noqa: BLE001
         tmp_path.unlink(missing_ok=True)
+        logger.exception("上传失败 file=%s", filename)
         raise HTTPException(status_code=500, detail=f"数据导入失败: {e}")
 
 

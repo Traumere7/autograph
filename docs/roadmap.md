@@ -87,9 +87,9 @@ Phase 0 基础架构 ✅ ──► Phase 1 数据接入 ──► Phase 2 AI 出
 
 ## Phase 5 — 流式输出与演示体验（P2）
 
-- [ ] FastAPI `StreamingResponse` + SSE：LLM 思考 / 绘图过程打字机流式展示
-- [ ] 内置演示数据包（样例 CSV + 预置看板）
-- [ ] 整体视觉打磨（主题色、加载动效、空态引导）
+- [x] FastAPI `StreamingResponse` + SSE：SQL/图表配置打字机流式展示（`/api/vis/generate-nl-stream`）
+- [x] 内置演示数据包：看板工具栏「载入演示」一键预置 3 张图表（基于 sample_data/sales.csv）
+- [x] 整体视觉打磨（主题色 #2f54eb、加载动效、空态引导）
 
 **验收标准**：答辩演示流程流畅、观感专业。
 
@@ -97,10 +97,10 @@ Phase 0 基础架构 ✅ ──► Phase 1 数据接入 ──► Phase 2 AI 出
 
 ## Phase 6 — 健壮性与答辩准备（P2）
 
-- [ ] pytest 单测：Schema 推断、SQL 执行、JSON 校验、错误自愈
-- [ ] 统一日志与异常兜底（LLM 超时、DuckDB 报错、前端渲染异常）
-- [ ] 一键启动脚本 / Docker 打包（可选）
-- [ ] 演示脚本与讲稿要点整理
+- [x] pytest 单测：Schema 推断、编码探测、SQL 护栏、JSON/ECharts 校验、上传/删除（21 个用例）
+- [x] 统一日志与异常兜底（`core/logging.py`，API 异常记录堆栈）
+- [x] 一键启动脚本（`start-dev.ps1` / `.bat`，自动装依赖并双开前后端）
+- [x] 演示脚本与讲稿要点（`docs/presentation.md`，含 Q&A）
 
 ---
 
