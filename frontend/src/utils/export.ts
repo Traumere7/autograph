@@ -71,7 +71,7 @@ async function collectChartShots(el: HTMLElement): Promise<ChartShot[]> {
     let url = ''
     if (capturer) {
       try {
-        url = capturer()
+        url = await capturer()
       } catch {
         url = ''
       }

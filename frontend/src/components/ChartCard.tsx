@@ -4,7 +4,7 @@ import { DeleteOutlined, DownloadOutlined, EditOutlined } from '@ant-design/icon
 import ReactECharts from 'echarts-for-react'
 import type { DashboardCard } from '../store/DashboardContext'
 import { useDashboard } from '../store/DashboardContext'
-import { registerChartCapture } from '../utils/chartRegistry'
+import { registerChartCapture, hasChartContent, captureVisibleCanvas } from '../utils/chartRegistry'
 import { downloadDataUrl, timestampedName } from '../utils/export'
 
 interface Props {
@@ -27,7 +27,7 @@ export default function ChartCard({ card }: Props) {
 
   // 注册“纯净截图”回调供整板导出使用（无按钮、无悬浮 tooltip）
   useEffect(() => {
-    const unregister = registerChartCapture(card.id, () => {
+    const unregister = registerChartCapture(card.id, async () => {
       const inst = echartsRef.current?.getEchartsInstance()
       if (!inst) return ''
       try {
@@ -40,7 +40,16 @@ export default function ChartCard({ card }: Props) {
       } catch {
         /* ignore */
       }
-      return inst.getDataURL({ pixelRatio: 3, backgroundColor: '#ffffff' })
+      // 等待 hideTip/downplay 触发的重绘完成，避免 getDataURL 读到空白帧
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const url = inst.getDataURL({ pixelRatio: 3, backgroundColor: '#ffffff' })
+      // 兜底：getDataURL 返回空白时，直接复制屏幕可见画布（所见即所得）
+      if (!(await hasChartContent(url))) {
+        const host = inst.getDom() as HTMLElement | null
+        const fallback = host ? captureVisibleCanvas(host) : ''
+        return fallback || url
+      }
+      return url
     })
     return unregister
   }, [card.id])
@@ -64,7 +73,7 @@ export default function ChartCard({ card }: Props) {
     },
   }
 
-  const handleExportPng = () => {
+  const handleExportPng = async () => {
     const inst = echartsRef.current?.getEchartsInstance()
     if (!inst) return
     try {
@@ -77,7 +86,13 @@ export default function ChartCard({ card }: Props) {
     } catch {
       /* ignore */
     }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     const url = inst.getDataURL({ pixelRatio: 3, backgroundColor: '#ffffff' })
+    if (!(await hasChartContent(url))) {
+      const host = inst.getDom() as HTMLElement | null
+      const fallback = host ? captureVisibleCanvas(host) : ''
+      if (fallback) return downloadDataUrl(fallback, timestampedName(card.title, 'png'))
+    }
     downloadDataUrl(url, timestampedName(card.title, 'png'))
   }
 
