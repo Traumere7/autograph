@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Alert, Button, Card, Empty, Input, Space, Spin, Typography } from 'antd'
-import { ClearOutlined, SendOutlined } from '@ant-design/icons'
+import { AppstoreAddOutlined, ClearOutlined, SendOutlined } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import type { DatasetMeta, NLGenerateResult } from '../types'
 import { generateVis } from '../api/client'
+import { useDashboard } from '../store/DashboardContext'
 
 interface Props {
   dataset: DatasetMeta | null
@@ -28,6 +29,7 @@ export default function AssistantPage({ dataset }: Props) {
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [history, setHistory] = useState<HistoryItem[]>([])
+  const { addCard } = useDashboard()
 
   const handleGenerate = async (q?: string) => {
     const text = (q ?? query).trim()
@@ -106,6 +108,24 @@ export default function AssistantPage({ dataset }: Props) {
               <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0' }}>
                 执行 SQL：<code>{item.result.sql_executed}</code>
               </Typography.Paragraph>
+              <Button
+                size="small"
+                icon={<AppstoreAddOutlined />}
+                style={{ marginBottom: 8 }}
+                onClick={() =>
+                  addCard({
+                    title: item.result!.title,
+                    chart_type: item.result!.chart_type,
+                    dataset_id: dataset?.dataset_id,
+                    query: item.query,
+                    baseOption: item.result!.echarts_option,
+                    echarts_option: item.result!.echarts_option,
+                    layout: { x: 0, y: 0, w: 6, h: 4 },
+                  })
+                }
+              >
+                加入仪表盘
+              </Button>
               <ReactECharts option={item.result.echarts_option} style={{ height: 380 }} notMerge />
             </>
           )}

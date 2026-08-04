@@ -22,3 +22,6 @@ backend/.env
 .DS_Store
 Thumbs.db
 
+# ===== 本地导出产物 =====
+exports/
+
