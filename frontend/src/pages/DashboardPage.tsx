@@ -7,7 +7,7 @@ import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import { useDashboard } from '../store/DashboardContext'
 import ChartCard from '../components/ChartCard'
-import { exportElementToPdf, exportElementToPng } from '../utils/export'
+import { exportDashboardToPng, exportElementToPdf, timestampedName } from '../utils/export'
 
 /**
  * 仪表盘：react-grid-layout v2 可拖拽缩放网格 + 导出 + 交叉联动。
@@ -26,10 +26,10 @@ export default function DashboardPage() {
   }
 
   const handleExportPng = () => {
-    if (gridRef.current) void exportElementToPng(gridRef.current, 'dashboard.png')
+    if (gridRef.current) void exportDashboardToPng(gridRef.current, timestampedName('dashboard', 'png'))
   }
   const handleExportPdf = () => {
-    if (gridRef.current) void exportElementToPdf(gridRef.current, 'dashboard.pdf')
+    if (gridRef.current) void exportElementToPdf(gridRef.current, timestampedName('dashboard', 'pdf'))
   }
 
   return (
@@ -99,7 +99,7 @@ export default function DashboardPage() {
                 onLayoutChange={handleLayoutChange}
               >
                 {cards.map((card) => (
-                  <div key={card.id}>
+                  <div key={card.id} data-card-id={card.id}>
                     <ChartCard card={card} />
                   </div>
                 ))}

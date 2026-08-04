@@ -4,18 +4,18 @@ import { DeleteOutlined, DownloadOutlined, EditOutlined } from '@ant-design/icon
 import ReactECharts from 'echarts-for-react'
 import type { DashboardCard } from '../store/DashboardContext'
 import { useDashboard } from '../store/DashboardContext'
-import { exportElementToPng } from '../utils/export'
+import { registerChartCapture } from '../utils/chartRegistry'
+import { downloadDataUrl, timestampedName } from '../utils/export'
 
 interface Props {
   card: DashboardCard
 }
 
 /**
- * 看板图表卡片：渲染 ECharts、单卡导出 PNG、删除/重命名、点击数据点触发联动筛选。
+ * 看板图表卡片：渲染 ECharts、单卡导出纯净 PNG、删除/重命名、点击数据点触发联动筛选。
  */
 export default function ChartCard({ card }: Props) {
   const { removeCard, renameCard, applyFilter } = useDashboard()
-  const chartElRef = useRef<HTMLDivElement>(null)
   const echartsRef = useRef<ReactECharts>(null)
   const [editing, setEditing] = useState(false)
   const [titleDraft, setTitleDraft] = useState(card.title)
@@ -24,6 +24,26 @@ export default function ChartCard({ card }: Props) {
   useEffect(() => {
     echartsRef.current?.getEchartsInstance()?.resize()
   }, [card.layout.w, card.layout.h])
+
+  // 注册“纯净截图”回调供整板导出使用（无按钮、无悬浮 tooltip）
+  useEffect(() => {
+    const unregister = registerChartCapture(card.id, () => {
+      const inst = echartsRef.current?.getEchartsInstance()
+      if (!inst) return ''
+      try {
+        inst.dispatchAction({ type: 'hideTip' })
+      } catch {
+        /* ignore */
+      }
+      try {
+        inst.dispatchAction({ type: 'downplay' })
+      } catch {
+        /* ignore */
+      }
+      return inst.getDataURL({ pixelRatio: 3, backgroundColor: '#ffffff' })
+    })
+    return unregister
+  }, [card.id])
 
   const startEdit = () => {
     setTitleDraft(card.title)
@@ -45,9 +65,20 @@ export default function ChartCard({ card }: Props) {
   }
 
   const handleExportPng = () => {
-    if (chartElRef.current) {
-      void exportElementToPng(chartElRef.current, `${card.title || 'chart'}.png`)
+    const inst = echartsRef.current?.getEchartsInstance()
+    if (!inst) return
+    try {
+      inst.dispatchAction({ type: 'hideTip' })
+    } catch {
+      /* ignore */
     }
+    try {
+      inst.dispatchAction({ type: 'downplay' })
+    } catch {
+      /* ignore */
+    }
+    const url = inst.getDataURL({ pixelRatio: 3, backgroundColor: '#ffffff' })
+    downloadDataUrl(url, timestampedName(card.title, 'png'))
   }
 
   return (
@@ -91,7 +122,7 @@ export default function ChartCard({ card }: Props) {
         </Space>
       }
     >
-      <div ref={chartElRef} style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+      <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
         {card.loading && (
           <div
             style={{
