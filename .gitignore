@@ -1,2 +1,24 @@
-#launch.json folder
+# ===== Node / 前端 =====
+node_modules/
+frontend/dist/
+frontend/node_modules/.tmp/
+*.local
+
+# ===== Python / 后端 =====
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
+# 运行时注册表（本地状态，不入库）
+backend/data/registry.json
+
+# ===== 环境变量（含密钥） =====
+.env
+backend/.env
+
+# ===== IDE / 系统 =====
 .vscode/
+.DS_Store
+Thumbs.db
+

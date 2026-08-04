@@ -1,0 +1,89 @@
+"""数据集相关 API：上传（流式+大小限制）/ 列表 / 预览 / 数据行 / 删除。"""
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+
+from ..config import get_settings
+from ..core.duckdb_engine import engine
+from ..models.schemas import UploadResponse
+from ..services import dataset_service
+
+router = APIRouter(prefix="/api/dataset", tags=["dataset"])
+
+
+@router.post("/upload", response_model=UploadResponse)
+async def upload_dataset(file: UploadFile = File(...)):
+    settings = get_settings()
+    filename = file.filename or "upload.csv"
+    ext = Path(filename).suffix.lower()
+    if ext not in dataset_service.VALID_EXT:
+        raise HTTPException(
+            status_code=400, detail=f"不支持的格式: {ext}，仅支持 CSV / XLSX / PARQUET"
+        )
+
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    tmp_path = settings.upload_dir / f"tmp_{uuid.uuid4().hex}{ext}"
+    total = 0
+    try:
+        # 流式写入，避免大文件一次性读入内存
+        with tmp_path.open("wb") as f:
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > max_bytes:
+                    raise HTTPException(
+                        status_code=413, detail=f"文件超过 {settings.max_upload_mb}MB 限制"
+                    )
+                f.write(chunk)
+        if total == 0:
+            raise HTTPException(status_code=400, detail="上传文件为空")
+        data = dataset_service.ingest_file(filename, tmp_path)
+        return UploadResponse(data={"dataset_id": data["dataset_id"], **data})
+    except HTTPException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    except ValueError as e:
+        tmp_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        tmp_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail=f"数据导入失败: {e}")
+
+
+@router.get("/list")
+async def list_datasets():
+    return {"code": 200, "data": engine.list_datasets()}
+
+
+@router.delete("/{dataset_id}")
+async def delete_dataset(dataset_id: str):
+    meta = engine.remove(dataset_id)
+    if not meta:
+        raise HTTPException(status_code=404, detail="数据集不存在")
+    return {"code": 200, "message": "Deleted", "data": {"dataset_id": dataset_id}}
+
+
+@router.get("/preview/{dataset_id}")
+async def preview_dataset(dataset_id: str, limit: int = 10):
+    meta = engine.get(dataset_id)
+    if not meta:
+        raise HTTPException(status_code=404, detail="数据集不存在")
+    cur = engine.conn.execute(f'SELECT * FROM "{dataset_id}" LIMIT ?', [min(limit, 100)])
+    cols = [d[0] for d in cur.description]
+    rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    return {"code": 200, "data": {"schema": meta["schema"], "preview": rows}}
+
+
+@router.get("/data/{dataset_id}")
+async def get_dataset_rows(dataset_id: str, limit: int = 5000):
+    """拉取数据集行数据（低代码构建器使用）。抽样上限 20000 行。"""
+    meta = engine.get(dataset_id)
+    if not meta:
+        raise HTTPException(status_code=404, detail="数据集不存在")
+    limit = max(1, min(limit, 20000))
+    cur = engine.conn.execute(f'SELECT * FROM "{dataset_id}" LIMIT ?', [limit])
+    cols = [d[0] for d in cur.description]
+    rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    return {"code": 200, "data": rows}

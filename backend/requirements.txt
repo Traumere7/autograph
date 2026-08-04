@@ -1,0 +1,12 @@
+# AutoGraph 后端依赖
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32
+duckdb>=1.1
+pandas>=2.2
+openpyxl>=3.1
+python-multipart>=0.0.12
+openai>=1.55
+python-dotenv>=1.0
+pydantic>=2.9
+pydantic-settings>=2.6
+httpx>=0.27
