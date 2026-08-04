@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from ..core.llm_engine import llm
 from ..core.logging import logger
-from ..models.echarts import validate_echarts_option
+from ..models.echarts import normalize_echarts_layout, validate_echarts_option
 from ..models.schemas import NLGenerateRequest
 from ..services import vis_service
 
@@ -131,6 +131,9 @@ async def generate_nl_stream(req: NLGenerateRequest):
             except Exception as e2:  # noqa: BLE001
                 yield _sse("error", {"message": f"图表配置生成失败: {e2}"})
                 return
+
+        # 布局归一化：避免标题与图例重叠
+        option = normalize_echarts_layout(option)
 
         series = option.get("series") or []
         chart_type = series[0].get("type", "bar") if isinstance(series[0], dict) else "bar"

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.models.echarts import validate_echarts_option
+from app.models.echarts import normalize_echarts_layout, validate_echarts_option
 from app.services.vis_service import _enforce_limit, _strip_sql_fence, _validate_sql
 
 
@@ -59,3 +59,33 @@ def test_echarts_validate_empty_series() -> None:
 def test_echarts_validate_missing_type() -> None:
     ok, _ = validate_echarts_option({"series": [{"data": [1]}]})
     assert not ok
+
+
+def test_normalize_title_legend_no_overlap() -> None:
+    opt = {
+        "title": {"text": "利润分布"},
+        "legend": {"data": ["利润"]},
+        "series": [{"type": "boxplot", "data": [[1, 2, 3, 4, 5]]}],
+    }
+    out = normalize_echarts_layout(opt)
+    assert out["title"]["top"] == 10
+    assert out["title"]["left"] == "center"
+    assert out["legend"]["top"] == 44  # 顶部图例被下移到标题下方
+
+
+def test_normalize_legend_bottom_unchanged() -> None:
+    opt = {
+        "title": {"text": "x"},
+        "legend": {"bottom": 0, "data": ["a"]},
+        "series": [{"type": "line", "data": [1]}],
+    }
+    out = normalize_echarts_layout(opt)
+    assert out["legend"].get("bottom") == 0
+    assert out["legend"].get("top") != 44
+
+
+def test_normalize_no_title_keeps_legend() -> None:
+    opt = {"legend": {"data": ["a"]}, "series": [{"type": "line", "data": [1]}]}
+    out = normalize_echarts_layout(opt)
+    assert "title" not in out
+    assert out["legend"].get("top") is None  # 无标题时不强制下移图例

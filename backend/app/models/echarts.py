@@ -40,3 +40,38 @@ def validate_echarts_option(option: dict[str, Any]) -> tuple[bool, str]:
         return True, ""
     except Exception as e:  # noqa: BLE001
         return False, str(e)
+
+
+def _legend_at_top(legend: dict[str, Any]) -> bool:
+    """判断图例是否位于顶部区域（会与顶部标题重叠）。"""
+    if legend.get("bottom") not in (None, ""):
+        return False  # 显式置底
+    top = legend.get("top")
+    if top in ("middle", "bottom", "center"):
+        return False
+    if isinstance(top, (int, float)):
+        return top < 50
+    # top 未设置 / "top" / "auto" → 默认在顶部
+    return True
+
+
+def normalize_echarts_layout(option: dict[str, Any]) -> dict[str, Any]:
+    """布局归一化：修复「标题与图例重叠」。
+
+    - 标题：置于顶部居中（top=10, left=center）
+    - 图例：若位于顶部且存在标题，下移到标题下方（top=44），避免重叠；
+      显式置底或侧边（middle/bottom）的图例保持不变。
+    """
+    title = option.get("title")
+    legend = option.get("legend")
+
+    if isinstance(title, dict):
+        title.setdefault("top", 10)
+        title.setdefault("left", "center")
+
+    if isinstance(legend, dict) and title:
+        if _legend_at_top(legend):
+            legend["top"] = 44
+            legend.pop("bottom", None)
+
+    return option

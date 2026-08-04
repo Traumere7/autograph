@@ -11,7 +11,7 @@ from typing import Any
 from ..config import get_settings
 from ..core.duckdb_engine import engine
 from ..core.llm_engine import llm
-from ..models.echarts import validate_echarts_option
+from ..models.echarts import normalize_echarts_layout, validate_echarts_option
 
 TEXT_TO_SQL_SYSTEM = """你是一个精通 SQL 的高级数据分析师。请根据以下 DuckDB 表 Schema 和用户的自然语言需求，生成一条标准且高效的 DuckDB SQL 聚合查询语句。
 
@@ -27,7 +27,8 @@ SQL_TO_ECHARTS_SYSTEM = """你是一个专业的 ECharts 数据可视化专家�
 【输出要求】
 1. 输出必须为一个严格符合 JSON 格式的 ECharts Option 对象，不要包含任何 Markdown 代码块或解释性文字。
 2. 设置合理的标题、图例、Tooltip、坐标轴类型与色彩搭配。
-3. 保证数据映射准确无误。"""
+3. 保证数据映射准确无误。
+4. 标题放在图表顶部居中；图例默认放在底部或标题正下方，确保标题与图例不重叠。"""
 
 MAX_LLM_RETRY = 1
 
@@ -138,7 +139,7 @@ async def _echarts_with_retry(query: str, rows: list[dict]) -> dict[str, Any]:
     for attempt in range(MAX_LLM_RETRY + 1):
         ok, err = validate_echarts_option(option)
         if ok:
-            return option
+            return normalize_echarts_layout(option)
         if attempt >= MAX_LLM_RETRY:
             raise RuntimeError(f"ECharts Option 校验失败: {err}") from None
         fix_prompt = (
