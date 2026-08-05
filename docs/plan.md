@@ -222,11 +222,41 @@
 
 ---
 
-## 六、 扩展建议 (Highlight Recommendations)
+## 六、 已落地的增强特性 (Enhanced Features)
 
-1. **AI 错误自愈循环 (Error Self-Correction)**：
-   若 DuckDB 执行生成的 SQL 报错，或前端渲染 ECharts 出现异常，将错误信息放入 Prompt 发回 LLM 进行二次修复，确保系统高健壮性。
-2. **多图表交叉联动 (Cross-Filtering)**：
-   在仪表盘模式下，支持点击某一图表中的柱条（如“华东”），自动触发其他图表的 SQL 重新计算与更新，提升交互深度。
-3. **流式打字机效果 (Streaming Response)**：
-   使用 FastAPI 的 `StreamingResponse` 配合 SSE (Server-Sent Events)，让自然语言生成的“思考过程”与“图表绘制过程”呈打字机流式展示，提升答辩演示时的视觉效果。
+原方案的以下扩展建议均已实现并纳入正式功能，且有自动化测试覆盖。
+
+### 6.1 AI 错误自愈循环 (Error Self-Correction)
+
+**目标**：LLM 生成结果不稳定时系统自动纠错，保证「一句话出图」链路高可用。
+
+**实现**（`backend/app/services/vis_service.py`，`MAX_LLM_RETRY = 1`）：
+
+- **SQL 自愈**：Text-to-SQL 生成后先经安全护栏（`_validate_sql`：仅允许单条 `SELECT`/`WITH`、禁词黑名单、自动 `LIMIT 1000`）校验，再在 DuckDB 执行（10s 超时）；若校验或执行失败，把**错误信息连同原始需求**回传 LLM 修复一次，修复后重新校验并执行。
+- **ECharts Option 自愈**：SQL-to-ECharts 生成后经 Pydantic 结构校验（`validate_echarts_option`：series 非空、必须含 `type` 与 `data`）；不合法则把校验错误回传 LLM 修复一次。
+- **布局归一化兜底**：最终 Option 再经 `normalize_echarts_layout` 修正标题/图例位置，避免标题与图例重叠。
+- **流式接口同机制**：SSE 流式生成中若 SQL/图表配置校验失败，会发出 `stage(fix)` 事件并走同一套修复逻辑。
+
+**测试**：`test_generate_nl_sql_error_self_heal`、`test_generate_nl_chart_error_self_heal`、`test_stream_sse_sql_error_self_heal`、`test_stream_sse_chart_invalid_error`（mock LLM 验证完整修复链路）。
+
+### 6.2 多图表交叉联动 (Cross-Filtering)
+
+**目标**：仪表盘中点击某图表的数据点，联动其他同数据集图表按该条件重算，实现多维分析深度。
+
+**实现**（前端 `frontend/src/store/DashboardContext.tsx`、`components/ChartCard.tsx`）：
+
+- 图表卡片注册 ECharts `onEvents.click`：点击数据点（如柱状图中的「华东」）→ 触发 `applyFilter(value, sourceId)`。
+- 看板内**同一数据集**的其他图表携带该筛选值**重新走两步法管道**（Text-to-SQL → DuckDB 执行 → SQL-to-ECharts）生成新图。
+- 看板顶部出现**筛选标签**，可一键清除；重算期间图表显示 Loading。
+- 仅同数据集联动，不同数据集的卡片互不干扰。
+
+### 6.3 流式打字机效果 (Streaming Response)
+
+**目标**：把 AI 出图的「思考过程」实时可视化，增强演示观感。
+
+**实现**（`backend/app/api/vis.py` + `frontend/src/api/client.ts`）：
+
+- 后端 `POST /api/vis/generate-nl-stream` 基于 FastAPI `StreamingResponse` 输出 **SSE** 事件流：
+  `stage(sql) → token(stream=sql) → sql_ok → stage(chart) → token(stream=chart) → done`；异常输出 `error`，自动修复输出 `stage(fix)`。
+- 前端 `streamGenerateVis` 基于 `fetch` + `ReadableStream` 解析 SSE 帧，在对话卡片中以**打字机形式**逐字展示 SQL 与图表配置（带 `▍` 光标），并实时显示阶段标签与状态。
+- 安全与成本：全程只传输 Schema 与聚合结果，不向大模型发送原始全量数据。
