@@ -67,10 +67,20 @@ export default function App() {
           </span>
         </Header>
         <Content style={{ padding: 16, overflow: 'auto' }}>
-          {page === 'data' && <DataPage onSelect={setCurrentDataset} />}
-          {page === 'builder' && <BuilderPage dataset={currentDataset} />}
-          {page === 'assistant' && <AssistantPage dataset={currentDataset} />}
-          {page === 'dashboard' && <DashboardPage />}
+          {/* 四个页面保持挂载（display 显隐切换），确保各页状态缓存：
+              数据接入的选中数据集/预览、AI 助手对话历史、低代码构建、仪表盘 */}
+          <div style={{ height: '100%', display: page === 'data' ? undefined : 'none' }}>
+            <DataPage onSelect={setCurrentDataset} />
+          </div>
+          <div style={{ height: '100%', display: page === 'builder' ? undefined : 'none' }}>
+            <BuilderPage dataset={currentDataset} />
+          </div>
+          <div style={{ height: '100%', display: page === 'assistant' ? undefined : 'none' }}>
+            <AssistantPage dataset={currentDataset} />
+          </div>
+          <div style={{ height: '100%', display: page === 'dashboard' ? undefined : 'none' }}>
+            <DashboardPage />
+          </div>
         </Content>
       </Layout>
     </Layout>
