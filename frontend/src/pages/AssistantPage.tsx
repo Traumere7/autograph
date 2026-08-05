@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Empty, Input, Space, Spin, Tag, Typography } from 'antd'
 import { AppstoreAddOutlined, ClearOutlined, SendOutlined } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import type { DatasetMeta, NLGenerateResult } from '../types'
-import { streamGenerateVis } from '../api/client'
+import { fetchSuggestions, streamGenerateVis } from '../api/client'
 import { useDashboard } from '../store/DashboardContext'
 
 interface Props {
@@ -21,12 +21,6 @@ interface HistoryItem {
   error?: string
 }
 
-const EXAMPLES = [
-  '按月份展示销售额趋势',
-  '对比不同地区的利润分布',
-  '统计各产品类别的销量占比',
-]
-
 const STAGE_LABEL: Record<string, string> = {
   sql: '生成 SQL',
   fix: '自动修复',
@@ -41,7 +35,33 @@ export default function AssistantPage({ dataset }: Props) {
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [history, setHistory] = useState<HistoryItem[]>([])
+  const [examples, setExamples] = useState<string[]>([])
+  const [examplesLoading, setExamplesLoading] = useState(false)
   const { addCard } = useDashboard()
+
+  // 切换数据集时，加载该数据集专属的查询示例（后端生成并缓存）
+  useEffect(() => {
+    const dsid = dataset?.dataset_id
+    if (!dsid) {
+      setExamples([])
+      return
+    }
+    let cancelled = false
+    setExamplesLoading(true)
+    fetchSuggestions(dsid)
+      .then((list) => {
+        if (!cancelled) setExamples(list)
+      })
+      .catch(() => {
+        if (!cancelled) setExamples([])
+      })
+      .finally(() => {
+        if (!cancelled) setExamplesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [dataset?.dataset_id])
 
   const patchItem = (id: string, patch: Partial<HistoryItem>) => {
     setHistory((h) => h.map((x) => (x.id === id ? { ...x, ...patch } : x)))
@@ -102,11 +122,15 @@ export default function AssistantPage({ dataset }: Props) {
       </Space.Compact>
 
       <Space size={[8, 8]} wrap>
-        {EXAMPLES.map((ex) => (
-          <Button key={ex} size="small" onClick={() => setQuery(ex)} disabled={!dataset}>
-            {ex}
-          </Button>
-        ))}
+        {examplesLoading ? (
+          <Spin size="small" style={{ marginRight: 8 }} />
+        ) : (
+          examples.map((ex) => (
+            <Button key={ex} size="small" onClick={() => setQuery(ex)} disabled={!dataset}>
+              {ex}
+            </Button>
+          ))
+        )}
         {history.length > 0 && (
           <Button size="small" icon={<ClearOutlined />} onClick={clearHistory}>
             清空历史

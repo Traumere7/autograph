@@ -68,6 +68,14 @@ export async function importUrl(
   return resp.data
 }
 
+/** 获取该数据集的自然语言查询示例（AI 助手页一键示例） */
+export async function fetchSuggestions(datasetId: string): Promise<string[]> {
+  const resp = await request<{ code: number; data: string[] }>(
+    `/dataset/suggestions/${datasetId}`,
+  )
+  return resp.data
+}
+
 /** 获取数据集前 N 行预览 */
 export async function fetchPreview(datasetId: string, limit = 100): Promise<Record<string, unknown>[]> {
   const resp = await request<{

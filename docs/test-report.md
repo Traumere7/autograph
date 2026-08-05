@@ -9,8 +9,8 @@
 | --- | --- |
 | 测试框架 | pytest 9.1.1（`backend/.venv`） |
 | 测试位置 | `backend/tests/` |
-| 用例总数 | **45**（`test_dataset.py` 7 个 + `test_vis.py` 17 个 + `test_api_source.py` 21 个） |
-| 当前结果 | ✅ **45 passed**（2026-08-05 实测，耗时约 1.5s） |
+| 用例总数 | **52**（`test_dataset.py` 14 个 + `test_vis.py` 17 个 + `test_api_source.py` 21 个） |
+| 当前结果 | ✅ **52 passed**（2026-08-05 实测） |
 | 特点 | 纯函数 + FastAPI `TestClient` 集成测试，**不依赖 LLM 真实调用**；API 数据源用 mock 网络 |
 
 > 说明：参数化用例按展开后的单个用例数统计（`test_validate_sql_ok` 3 组、`test_validate_sql_reject` 6 组、`test_validate_url_reject` 7 组）。
@@ -27,7 +27,7 @@ cd backend
 
 ## 用例清单
 
-### `backend/tests/test_dataset.py`（7 个）— 数据集上传 / 编码 / Schema / 删除
+### `backend/tests/test_dataset.py`（14 个）— 数据集上传 / 编码 / Schema / 删除 / 查询示例
 
 | 用例 | 覆盖点 | 断言要点 |
 | --- | --- | --- |
@@ -38,6 +38,13 @@ cd backend
 | `test_upload_bad_ext` | 非法扩展名 | `.txt` 上传返回 400 |
 | `test_delete_dataset` | 删除数据集 | 上传→删除 200→再预览返回 404 |
 | `test_vis_no_dataset_404` | 不存在数据集 | `generate-nl` 对不存在 `dataset_id` 返回 404 |
+| `test_rule_suggestions_sales_like` | 规则示例·销售结构 | 生成 趋势/对比/占比 三种示例且字段正确 |
+| `test_rule_suggestions_gdp_like` | 规则示例·宏观结构 | REPORT_DATE 作时间、TIME 作分类 |
+| `test_rule_suggestions_weather_like` | 规则示例·天气结构 | 仅时间+多度量 → 趋势/双指标对比/分布 |
+| `test_rule_suggestions_numeric_only` | 规则示例·纯数值 | 只有度量也能生成 1 条 |
+| `test_rule_suggestions_empty` | 规则示例·空 Schema | 返回空列表 |
+| `test_suggestions_endpoint_cached` | 示例接口 + 缓存 | 上传预热后接口返回 3 条，二次读取一致（规则路径） |
+| `test_suggestions_endpoint_404` | 示例接口 404 | 不存在数据集返回 404 |
 
 ### `backend/tests/test_vis.py`（17 个）— SQL 安全护栏 / ECharts 校验 / 布局归一化
 
@@ -82,6 +89,7 @@ cd backend
 - ✅ SQL 安全护栏：仅允许单条 `SELECT`/`WITH`、禁词黑名单、自动 LIMIT
 - ✅ ECharts Option 结构校验与标题/图例布局归一化
 - ✅ 公开 API 数据源：URL 校验（SSRF）、JSON 拍平（包裹键/平行数组/record_path）、mock 拉取落库、行数限制、导入端点
+- ✅ AI 助手查询示例：规则模板生成（销售/GDP/天气/纯数值结构）、`GET /suggestions` 接口与缓存
 
 **未覆盖（当前未写测试，改造时注意）：**
 

@@ -16,6 +16,26 @@ from ..services import dataset_service
 router = APIRouter(prefix="/api/dataset", tags=["dataset"])
 
 
+async def _ensure_suggestions(dataset_id: str) -> list[str]:
+    """返回数据集查询示例：优先缓存，否则生成并写回注册表（含规则兜底）。"""
+    meta = engine.get(dataset_id)
+    if not meta:
+        raise HTTPException(status_code=404, detail="数据集不存在")
+    existing = meta.get("suggestions")
+    if existing:
+        return existing
+    try:
+        suggestions = await dataset_service.generate_query_suggestions(dataset_id)
+    except Exception as e:  # noqa: BLE001 - 极端情况用规则兜底
+        logger.exception("生成查询示例失败 dataset_id=%s", dataset_id)
+        suggestions = dataset_service._rule_based_suggestions(meta.get("schema") or [])
+        if not suggestions:
+            raise HTTPException(status_code=500, detail=f"生成查询示例失败: {e}")
+    meta["suggestions"] = suggestions
+    engine.register(dataset_id, meta)
+    return suggestions
+
+
 @router.post("/upload", response_model=UploadResponse)
 async def upload_dataset(file: UploadFile = File(...)):
     settings = get_settings()
@@ -42,6 +62,8 @@ async def upload_dataset(file: UploadFile = File(...)):
         if total == 0:
             raise HTTPException(status_code=400, detail="上传文件为空")
         data = dataset_service.ingest_file(filename, tmp_path)
+        # 上传即预热查询示例（失败不阻塞上传，规则兜底保证有值）
+        await _ensure_suggestions(data["dataset_id"])
         return UploadResponse(data={"dataset_id": data["dataset_id"], **data})
     except HTTPException:
         tmp_path.unlink(missing_ok=True)
@@ -66,6 +88,13 @@ async def list_api_sources():
     return {"code": 200, "data": dataset_service.PRESET_SOURCES}
 
 
+@router.get("/suggestions/{dataset_id}")
+async def get_suggestions(dataset_id: str):
+    """获取该数据集的自然语言查询示例（AI 助手页一键示例，已缓存则秒回）。"""
+    suggestions = await _ensure_suggestions(dataset_id)
+    return {"code": 200, "data": suggestions}
+
+
 @router.post("/import-url", response_model=UploadResponse)
 async def import_url(req: ImportUrlRequest):
     """从公开 API 数据源导入数据集（后端拉取，绕开浏览器 CORS）。"""
@@ -78,6 +107,8 @@ async def import_url(req: ImportUrlRequest):
             req.max_rows,
             req.record_path,
         )
+        # 导入即预热查询示例（失败不阻塞导入）
+        await _ensure_suggestions(data["dataset_id"])
         return UploadResponse(data={"dataset_id": data["dataset_id"], **data})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

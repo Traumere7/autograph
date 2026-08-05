@@ -3,10 +3,15 @@
 数据来源支持两种：
 1. 文件上传（CSV / XLSX / PARQUET）：`ingest_file`
 2. 公开 API 数据源：`ingest_from_url`（拉取 JSON → 拍平 → 落库 → 缓存 CSV）
+
+另提供基于 Schema 的「自然语言查询示例」生成（LLM 优先、规则模板兜底），
+缓存于数据集元数据（registry.json），供 AI 助手页一键示例使用。
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
+import json
 import re
 import time
 import uuid
@@ -18,6 +23,8 @@ import pandas as pd
 
 from ..config import get_settings
 from ..core.duckdb_engine import engine
+from ..core.llm_engine import llm
+from ..core.logging import logger
 
 VALID_EXT = {".csv", ".xlsx", ".xls", ".parquet"}
 
@@ -313,3 +320,105 @@ def ingest_from_url(
     }
     engine.register(dataset_id, meta)
     return {"dataset_id": dataset_id, **meta}
+
+
+# ---------------------------------------------------------------------------
+# 自然语言查询示例生成（LLM 优先，规则模板兜底）
+# ---------------------------------------------------------------------------
+
+SUGGEST_SYSTEM = """你是数据分析助手。根据给定数据集的字段结构（Schema）与前几行样例数据，生成 3 条适合该数据集的自然语言图表查询示例。
+
+【要求】
+1. 每条都是完整、可直接输入的自然语言查询（如「按月份展示销售额趋势」），不要包含 SQL。
+2. 尽量涵盖不同分析角度：趋势、对比、占比/分布。
+3. 字段名可用其业务含义表达（如 order_date 可说「月份/日期」）。
+4. 只输出 JSON：{"suggestions": ["...", "...", "..."]}
+"""
+
+_TIME_KEYWORDS = ("date", "time", "year", "month", "week", "day", "年", "月", "日", "季度")
+
+
+def _rule_based_suggestions(schema: list[dict]) -> list[str]:
+    """基于 Schema 规则生成查询示例（不依赖 LLM，保证任何数据集都有示例）。"""
+    measures = [f["name"] for f in schema if f.get("role") == "measure"]
+    dims = [f["name"] for f in schema if f.get("role") == "dimension"]
+
+    time_dims = [n for n in dims if any(k in n.lower() for k in _TIME_KEYWORDS)]
+    time_dim = time_dims[0] if time_dims else None
+    cat_dims = [n for n in dims if n != time_dim]
+
+    m1 = measures[0] if measures else None
+    m2 = measures[1] if len(measures) > 1 else None
+    c1 = cat_dims[0] if cat_dims else None
+    c2 = cat_dims[1] if len(cat_dims) > 1 else None
+
+    suggestions: list[str] = []
+    if time_dim and m1:
+        suggestions.append(f"按{time_dim}展示{m1}的变化趋势")
+    if c1 and m1:
+        suggestions.append(f"对比各{c1}的{m1}")
+    if c2 and m2:
+        suggestions.append(f"统计各{c2}的{m2}占比")
+    if time_dim and m2:
+        suggestions.append(f"对比{time_dim}上{m1}与{m2}")
+    if c1 and m2:
+        suggestions.append(f"按{c1}对比{m1}与{m2}")
+    if m1:
+        suggestions.append(f"统计{m1}的分布情况")
+    if c1:
+        suggestions.append(f"统计各{c1}的记录数量")
+
+    # 去重并截取 3 条
+    seen: set[str] = set()
+    out: list[str] = []
+    for s in suggestions:
+        if s not in seen:
+            seen.add(s)
+            out.append(s)
+        if len(out) >= 3:
+            break
+    if not out:
+        first = (measures or dims)
+        if first:
+            out.append(f"展示{first[0]}的概况")
+    return out[:3]
+
+
+def _sample_rows(dataset_id: str, n: int = 3) -> list[dict]:
+    """读取数据集前 n 行作为 LLM 上下文样例。"""
+    conn = engine.conn
+    cur = conn.execute(f'SELECT * FROM "{dataset_id}" LIMIT {int(n)}')
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+async def generate_query_suggestions(dataset_id: str) -> list[str]:
+    """生成 3 条自然语言查询示例：LLM 优先，失败/未配 Key 时用规则模板兜底。"""
+    meta = engine.get(dataset_id)
+    if not meta:
+        raise KeyError(f"数据集 {dataset_id} 不存在")
+    schema = meta.get("schema") or []
+    fallback = _rule_based_suggestions(schema)
+
+    if not llm.configured:
+        return fallback
+    try:
+        rows = _sample_rows(dataset_id, 3)
+        schema_text = "\n".join(
+            f"- {f['name']}: {f['type']} ({f['role']})" for f in schema
+        )
+        # 注意：DeepSeek json_object 模式要求 prompt 中出现 "json" 字样
+        user = (
+            "请以 JSON 格式输出 3 条查询示例。\n"
+            f"【Schema】\n{schema_text}\n\n"
+            f"【样例数据】\n{json.dumps(rows, ensure_ascii=False, default=str)}"
+        )
+        payload = await asyncio.wait_for(llm.chat_json(SUGGEST_SYSTEM, user), timeout=15)
+        suggestions = payload.get("suggestions")
+        if isinstance(suggestions, list):
+            cleaned = [str(s).strip() for s in suggestions if str(s).strip()][:3]
+            if cleaned:
+                return cleaned
+    except Exception as e:  # noqa: BLE001 - LLM 失败一律回退规则模板
+        logger.exception("LLM 生成查询示例失败 dataset_id=%s: %s", dataset_id, e)
+    return fallback
