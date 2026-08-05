@@ -14,6 +14,7 @@ interface Props {
 /**
  * 低代码拖拽构建器：基于 @kanaries/graphic-walker。
  * 说明：GW 需要将数据加载到浏览器端，当前拉取抽样样本（上限 5000 行）。
+ * 中文界面：index.html 已设置 localStorage['i18nextLng']=zh-CN，GW 内置语言探测器自动切换。
  */
 export default function BuilderPage({ dataset }: Props) {
   const [rows, setRows] = useState<IRow[]>([])
@@ -54,7 +55,13 @@ export default function BuilderPage({ dataset }: Props) {
 
   return (
     <div style={{ height: '100%' }}>
-      <GraphicWalker key={dataset.dataset_id} data={rows} fields={fields} keepAlive />
+      <GraphicWalker
+        key={dataset.dataset_id}
+        data={rows}
+        fields={fields}
+        keepAlive
+        i18nLang="zh-CN"
+      />
     </div>
   )
 }

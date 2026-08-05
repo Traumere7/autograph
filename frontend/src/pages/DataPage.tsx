@@ -200,7 +200,7 @@ export default function DataPage({ onSelect }: Props) {
             allowClear
             options={apiSources.map((s) => ({
               value: s.id,
-              label: `${s.name}（${s.description}）`,
+              label: s.name,
             }))}
           />
           <Input

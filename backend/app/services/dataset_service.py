@@ -37,7 +37,7 @@ API_DEFAULT_MAX_ROWS = 50_000
 PRESET_SOURCES = [
     {
         "id": "open-meteo",
-        "name": "Open-Meteo 天气预报（气象）",
+        "name": "Open-Meteo 天气预报（北京天气）",
         "description": "全球任意坐标逐小时天气，免费无需 Key",
         "url": "https://api.open-meteo.com/v1/forecast",
         "params": {
@@ -52,7 +52,7 @@ PRESET_SOURCES = [
     },
     {
         "id": "eastmoney-gdp",
-        "name": "东方财富 · 中国 GDP（宏观经济）",
+        "name": "东方财富（中国 GDP 数据）",
         "description": "中国季度 GDP 与同比增速，国内直连免费无需 Key",
         "url": "https://datacenter-web.eastmoney.com/api/data/v1/get",
         "params": {
