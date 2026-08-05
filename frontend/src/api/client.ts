@@ -111,7 +111,7 @@ export interface StreamHandlers {
   onError?: (message: string) => void
 }
 
-function handleSseFrame(raw: string, h: StreamHandlers) {
+export function handleSseFrame(raw: string, h: StreamHandlers) {
   let event = 'message'
   let data = ''
   for (const line of raw.split('\n')) {

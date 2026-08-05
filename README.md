@@ -13,7 +13,7 @@
 - **交互式仪表盘**：图表一键上板、拖拽缩放、交叉联动筛选、localStorage 持久化
 - **纯净导出**：PNG / A4 PDF，无按钮、无悬浮提示，文件名自动带时间戳
 - **流式体验**：SQL 与图表配置 SSE 打字机流式展示
-- **健壮性**：SQL 安全护栏（仅 SELECT + 强制 LIMIT + 10s 超时）、错误自愈重试、pytest 单测 24 例
+- **健壮性**：SQL 安全护栏（仅 SELECT + 强制 LIMIT + 10s 超时）、错误自愈重试、自动化测试（后端 60 例 + 前端 10 例）
 
 ## 技术栈
 
@@ -51,7 +51,7 @@ autograph/
 │   │   ├── core/        # DuckDB 引擎、LLM 客户端、日志
 │   │   ├── models/      # ECharts / Schema Pydantic 模型
 │   │   └── services/    # 数据集接入、两步法出图管道
-│   ├── tests/           # pytest 单测（24 例）
+│   ├── tests/           # pytest 单测（60 例）
 │   ├── scripts/         # 冒烟测试、PDF 校验脚本
 │   ├── data/uploads/    # 上传文件（gitignore）
 │   ├── .env.example     # 环境变量模板（复制为 .env 后填写 Key）
@@ -113,9 +113,13 @@ LLM_JSON_MODEL=deepseek-v4-flash
 # 冒烟测试（项目根目录）
 backend\.venv\Scripts\python.exe backend\scripts\smoke_test.py
 
-# 单元测试（backend 目录）
+# 后端单元测试（backend 目录，60 例）
 cd backend
-.\.venv\Scripts\python.exe -m pytest tests -v
+.\venv\Scripts\python.exe -m pytest tests -v
+
+# 前端单元测试（frontend 目录，10 例）
+cd frontend
+npm test
 ```
 
 用例覆盖说明见 `docs/test-report.md`。

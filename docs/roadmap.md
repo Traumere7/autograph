@@ -97,7 +97,7 @@ Phase 0 基础架构 ✅ ──► Phase 1 数据接入 ──► Phase 2 AI 出
 
 ## Phase 6 — 健壮性与答辩准备（P2）
 
-- [√] pytest 单测：Schema 推断、编码探测、SQL 护栏、JSON/ECharts 校验、布局归一化、上传/删除（24 个用例，见 `docs/test-report.md`）
+- [√] pytest 单测 + vitest 前端测试：编码/Schema/SQL 护栏/ECharts 校验/API 数据源/两步法端到端/SSE 流式/大文件/前端纯函数（后端 60 例 + 前端 10 例，见 `docs/test-report.md`）
 - [√] 统一日志与异常兜底（`core/logging.py`，API 异常记录堆栈）
 - [√] 一键启动脚本（`start-dev.ps1` / `.bat`，自动装依赖并双开前后端）
 - [√] 演示脚本与讲稿要点（`docs/presentation.md`，含 Q&A）

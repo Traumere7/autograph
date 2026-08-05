@@ -1,20 +1,21 @@
 # AutoGraph 单元测试报告
 
-> 本文档记录后端单元测试的用例清单、覆盖点与运行方式，随代码一起维护。
-> 最后更新：2026-08-04（提交 `9e64f4d` 之后）
+> 本文档记录前后端自动化测试的用例清单、覆盖点与运行方式，随代码一起维护。
+> 最后更新：2026-08-05
 
 ## 概览
 
 | 项目 | 内容 |
 | --- | --- |
-| 测试框架 | pytest 9.1.1（`backend/.venv`） |
-| 测试位置 | `backend/tests/` |
-| 用例总数 | **52**（`test_dataset.py` 14 个 + `test_vis.py` 17 个 + `test_api_source.py` 21 个） |
-| 当前结果 | ✅ **52 passed**（2026-08-05 实测） |
-| 特点 | 纯函数 + FastAPI `TestClient` 集成测试，**不依赖 LLM 真实调用**；API 数据源用 mock 网络 |
+| 测试框架 | 后端 pytest 9.1.1（`backend/.venv`）＋ 前端 vitest 4.1（`frontend`） |
+| 测试位置 | `backend/tests/` ＋ `frontend/src/**/*.test.ts` |
+| 后端用例总数 | **60**（`test_dataset.py` 14 + `test_vis.py` 17 + `test_api_source.py` 21 + `test_pipeline.py` 8） |
+| 前端用例总数 | **10**（`export.test.ts` 6 + `client.test.ts` 4） |
+| 当前结果 | ✅ 后端 **60/60**、前端 **10/10** 全部通过（2026-08-05 实测） |
+| 特点 | 后端纯函数 + FastAPI `TestClient` 集成；**LLM / 外部网络全部 mock**（不依赖外部服务）；前端测纯函数 |
 
 > 说明：参数化用例按展开后的单个用例数统计（`test_validate_sql_ok` 3 组、`test_validate_sql_reject` 6 组、`test_validate_url_reject` 7 组）。
-> 各文件展开后：`test_dataset.py` 7 个 + `test_vis.py` 17 个 + `test_api_source.py` 21 个 = **45 个用例**。
+> 后端总计 60 个用例；前端 10 个用例（vitest）。
 
 ## 运行方式
 
@@ -81,6 +82,28 @@ cd backend
 | `test_import_url_endpoint_ok` | 导入接口 | `POST /api/dataset/import-url` 正常返回数据集 |
 | `test_import_url_endpoint_bad_url` | 导入接口拒绝 | 内网 URL 返回 400 |
 
+### `backend/tests/test_pipeline.py`（8 个）— 两步法端到端 / SSE 流式 / 大文件限制（全部 mock LLM）
+
+| 用例 | 覆盖点 | 断言要点 |
+| --- | --- | --- |
+| `test_generate_nl_end_to_end` | 两步法端到端（mock LLM） | 上传→出图 200；chart_type / SQL 自动 LIMIT / 布局归一化 正确 |
+| `test_generate_nl_sql_error_self_heal` | SQL 错误自愈 | 首次 `DELETE` 被护栏拦截 → 携带错误回传修复 → 200，LLM 调用 ≥2 次 |
+| `test_generate_nl_chart_error_self_heal` | ECharts 错误自愈 | 空 series 校验失败 → 修复 → 200 |
+| `test_stream_sse_success_sequence` | SSE 事件时序 | `stage(sql)→token→sql_ok→stage(chart)→token→done`，row_count=3 |
+| `test_stream_sse_sql_error_self_heal` | SSE SQL 自愈 | 非法 SQL → `stage(fix)` → 非流式修复 → `done` |
+| `test_stream_sse_chart_invalid_error` | SSE 图表错误 | 非法 JSON 且修复仍失败 → `error` 事件 |
+| `test_upload_too_large_413` | 大文件限制 | `MAX_UPLOAD_MB=1` 时上传 2MB → 413 |
+| `test_upload_within_limit_ok` | 限制内上传 | 1MB 内上传 → 200 |
+
+## 前端单元测试（vitest，10 个）
+
+| 文件 / 用例 | 覆盖点 |
+| --- | --- |
+| `src/utils/export.test.ts`（6 个） | `timestampedName` 时间戳文件名（格式 / 非法字符清洗 / 空值兜底）；`computePdfBands` 整图分页算法（合并一页 / 超页分页 / 过滤零高图表） |
+| `src/api/client.test.ts`（4 个） | `handleSseFrame` SSE 帧解析（stage / token / sql_ok / done / error，非法帧忽略） |
+
+> 运行：`cd frontend && npm test`
+
 ## 覆盖范围说明
 
 **已覆盖：**
@@ -90,16 +113,20 @@ cd backend
 - ✅ ECharts Option 结构校验与标题/图例布局归一化
 - ✅ 公开 API 数据源：URL 校验（SSRF）、JSON 拍平（包裹键/平行数组/record_path）、mock 拉取落库、行数限制、导入端点
 - ✅ AI 助手查询示例：规则模板生成（销售/GDP/天气/纯数值结构）、`GET /suggestions` 接口与缓存
+- ✅ 两步法端到端 + 错误自愈（mock LLM）：SQL / ECharts 校验失败自动回传修复
+- ✅ SSE 流式事件时序：`stage / token / sql_ok / fix / done / error` 全分支
+- ✅ 大文件上传限制（413）
+- ✅ 前端纯函数：导出文件名 / PDF 整图分页算法、SSE 帧解析
 
 **未覆盖（当前未写测试，改造时注意）：**
 
-- ⚠️ 需要真实 LLM 的端到端链路（Text-to-SQL / SQL-to-ECharts 生成）—— 依赖外部服务，测试用 mock 策略未建
-- ⚠️ SSE 流式接口（`/api/vis/generate-nl-stream`）的事件时序
-- ⚠️ 大文件上传（50MB 上限 / 413 分支）
-- ⚠️ 前端（无前端单测框架）
+- ⚠️ 真实 LLM 的生成质量（Text-to-SQL / SQL-to-ECharts 的准确性）—— 端到端链路已用 mock LLM 覆盖，但模型输出质量无法单测，依赖手动 / 冒烟验证
+- ⚠️ 前端 UI 组件交互（antd 表格、拖拽、图表渲染）—— 当前仅覆盖纯函数，未引入组件测试框架
+- ⚠️ 浏览器端真实导出产物（PNG / PDF 文件内容）—— 由人工在浏览器验证（`exports/` 下载分析）
 
 ## 维护约定
 
 1. 新增/修改后端功能时，**同步补充对应单测**，确保 `pytest tests` 全绿再提交。
 2. 修改纯函数（如 `_validate_sql`、`normalize_echarts_layout`）时，优先在纯函数层面加用例（不依赖 LLM，快且稳）。
-3. 每次跑完测试后，如用例数量/结果有变化，更新本文档「概览」与「用例清单」。
+3. 前端新增可测纯函数时，同步补 vitest 用例（`cd frontend && npm test`）。
+4. 每次跑完测试后，如用例数量/结果有变化，更新本文档「概览」与「用例清单」。
