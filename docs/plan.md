@@ -73,7 +73,7 @@
 | Excel 支持 | pandas + openpyxl 兜底 | 方案原仅覆盖 CSV 的 `read_csv_auto`；XLSX 经 pandas 解析后注册进 DuckDB，PARQUET 走 `read_parquet` |
 | 百万级数据前端传输 | 抽样策略 | graphic-walker 需将数据加载到浏览器端，当前抽样 ≤ 2 万行下发；后续可做服务端聚合 / 下采样 |
 | Python 版本 | 3.13 | 实际环境为 Python 3.13（方案原写 3.10），FastAPI / DuckDB / pandas 均兼容 |
-| LLM 配置 | **JSON 配置注入** | 密钥经 `backend/config/llm.config.json` 注入（已 gitignore），默认 DeepSeek V4 Flash；DeepSeek 不支持严格 Structured Outputs，使用 `response_format=json_object` + Pydantic 二次校验 |
+| LLM 配置 | **.env 环境变量注入** | 密钥经 `backend/.env` 的 `LLM_API_KEY` 注入（已 gitignore），默认 DeepSeek V4 Flash；DeepSeek 不支持严格 Structured Outputs，使用 `response_format=json_object` + Pydantic 二次校验 |
 | 数据集生命周期 | 内存库可切换文件库 | DuckDB 默认 `:memory:`（重启清空），`.env` 的 `DUCKDB_PATH` 可改为文件路径持久化 |
 
 ---
@@ -222,7 +222,7 @@
 
 ---
 
-## 六、 比赛加分项与扩展建议 (Highlight Recommendations)
+## 六、 扩展建议 (Highlight Recommendations)
 
 1. **AI 错误自愈循环 (Error Self-Correction)**：
    若 DuckDB 执行生成的 SQL 报错，或前端渲染 ECharts 出现异常，将错误信息放入 Prompt 发回 LLM 进行二次修复，确保系统高健壮性。
