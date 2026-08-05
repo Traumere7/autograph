@@ -28,8 +28,6 @@
 | 分析引擎 | DuckDB（内存 OLAP） |
 | LLM | DeepSeek V4 Flash（OpenAI 兼容接口，`.env` 注入密钥） |
 
-> 注：方案初稿为 React 18，因 `@kanaries/graphic-walker` 自 0.4.84 起要求 React ≥ 19，
-> 已升级至 React 19（其余依赖均兼容）。
 
 ## 目录结构
 
