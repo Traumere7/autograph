@@ -122,6 +122,21 @@ npm test
 
 用例覆盖说明见 `docs/test-report.md`。
 
+## 📄 导出文档为 PDF
+
+用系统自带的 Edge/Chrome 无头渲染 Markdown（中文友好、表格/代码高亮），无需下载 Chromium：
+
+```powershell
+# 首次先安装脚本依赖
+cd scripts/md2pdf
+npm install
+cd ../..
+
+# 转换（输入 .md → 输出 .pdf）
+node scripts/md2pdf/md2pdf.mjs docs/requirements.md docs/requirements.pdf
+node scripts/md2pdf/md2pdf.mjs docs/plan.md docs/plan.pdf
+```
+
 ## 📈 当前进度
 
 | 里程碑 | 内容 | 状态 |

@@ -1,0 +1,11 @@
+{
+  "name": "autograph-md2pdf",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "highlight.js": "^11.10.0",
+    "marked": "^12.0.2",
+    "marked-highlight": "^2.1.4",
+    "puppeteer-core": "^23.0.0"
+  }
+}
