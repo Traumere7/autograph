@@ -59,7 +59,7 @@ export default function BuilderPage({ dataset }: Props) {
         key={dataset.dataset_id}
         data={rows}
         fields={fields}
-        keepAlive
+        keepAlive={dataset.dataset_id}
         i18nLang="zh-CN"
       />
     </div>
