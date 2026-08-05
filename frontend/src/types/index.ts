@@ -15,6 +15,18 @@ export interface DatasetMeta {
   column_count: number
   schema: FieldSchema[]
   created_at?: number
+  source?: 'api' | 'file'
+  source_url?: string
+}
+
+export interface ApiSource {
+  id: string
+  name: string
+  description: string
+  url: string
+  params: Record<string, string>
+  record_path?: string | null
+  sample_name: string
 }
 
 export interface UploadResponse {

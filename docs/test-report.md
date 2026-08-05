@@ -9,12 +9,12 @@
 | --- | --- |
 | 测试框架 | pytest 9.1.1（`backend/.venv`） |
 | 测试位置 | `backend/tests/` |
-| 用例总数 | **24**（`test_dataset.py` 7 个 + `test_vis.py` 17 个） |
-| 当前结果 | ✅ **24 passed**（2026-08-04 实测，耗时约 1.75s） |
-| 特点 | 纯函数 + FastAPI `TestClient` 集成测试，**不依赖 LLM 真实调用** |
+| 用例总数 | **45**（`test_dataset.py` 7 个 + `test_vis.py` 17 个 + `test_api_source.py` 21 个） |
+| 当前结果 | ✅ **45 passed**（2026-08-05 实测，耗时约 1.5s） |
+| 特点 | 纯函数 + FastAPI `TestClient` 集成测试，**不依赖 LLM 真实调用**；API 数据源用 mock 网络 |
 
-> 说明：`test_vis.py` 中有两个参数化用例（`test_validate_sql_ok` 3 组、`test_validate_sql_reject` 6 组），
-> 按展开后的单个用例数统计，因此 17 个测试函数展开为 24 个用例。
+> 说明：参数化用例按展开后的单个用例数统计（`test_validate_sql_ok` 3 组、`test_validate_sql_reject` 6 组、`test_validate_url_reject` 7 组）。
+> 各文件展开后：`test_dataset.py` 7 个 + `test_vis.py` 17 个 + `test_api_source.py` 21 个 = **45 个用例**。
 
 ## 运行方式
 
@@ -54,6 +54,26 @@ cd backend
 | `test_normalize_legend_bottom_unchanged` | 底部图例不动 | 显式 `bottom:0` 的图例保持原样，不被强制下移 |
 | `test_normalize_no_title_keeps_legend` | 无标题场景 | 无 title 时不新增 title、不强移图例 |
 
+### `backend/tests/test_api_source.py`（21 个）— 公开 API 数据源接入
+
+| 用例 | 覆盖点 | 断言要点 |
+| --- | --- | --- |
+| `test_validate_url_ok` | URL 校验通过 | 合法 https 公网地址不抛异常 |
+| `test_validate_url_reject[×7]` | URL 校验拒绝 | 非 http(s) 协议、localhost/127.0.0.1、内网 IP、空串均被拒绝（SSRF 防护） |
+| `test_extract_records_flat_list` | JSON 拍平 | 顶层数组直接作为记录 |
+| `test_extract_records_wrapped_key` | 包裹键 | `{"data": [...]}` 自动提取记录列表 |
+| `test_extract_records_parallel_arrays` | 平行数组 | `{time:[...], temp:[...]}` 按索引拆成多行 |
+| `test_extract_records_record_path` | record_path | World Bank `[meta, rows]` 经 `record_path="1"` 正确取 rows |
+| `test_extract_records_record_path_parallel_arrays` | record_path+平行数组 | Open-Meteo `record_path="hourly"` 命中平行数组并拆行（回归） |
+| `test_extract_records_nested_flatten` | 嵌套对象拍平 | 嵌套 `indicator:{...}` 保留结构供 json_normalize 展开 |
+| `test_import_url_basic` | mock 拉取落库 | mock 网络 → 落库成功，类型/角色推断正确，`source=api` |
+| `test_import_url_max_rows_truncated` | 行数上限 | 超限数据被截断 |
+| `test_import_url_empty_payload` | 空响应 | 无可解析数据时抛错 |
+| `test_import_url_rejects_localhost` | 内网拒绝 | 本机地址被拒（不触发网络请求） |
+| `test_sources_endpoint` | 预设源接口 | `GET /api/dataset/sources` 返回 ≥2 个预设源 |
+| `test_import_url_endpoint_ok` | 导入接口 | `POST /api/dataset/import-url` 正常返回数据集 |
+| `test_import_url_endpoint_bad_url` | 导入接口拒绝 | 内网 URL 返回 400 |
+
 ## 覆盖范围说明
 
 **已覆盖：**
@@ -61,6 +81,7 @@ cd backend
 - ✅ 数据集生命周期：编码探测 → 上传 → Schema 推断 → 删除 → 404
 - ✅ SQL 安全护栏：仅允许单条 `SELECT`/`WITH`、禁词黑名单、自动 LIMIT
 - ✅ ECharts Option 结构校验与标题/图例布局归一化
+- ✅ 公开 API 数据源：URL 校验（SSRF）、JSON 拍平（包裹键/平行数组/record_path）、mock 拉取落库、行数限制、导入端点
 
 **未覆盖（当前未写测试，改造时注意）：**
 

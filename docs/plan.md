@@ -32,7 +32,7 @@
 | **导出模块** | `html2canvas` + `jspdf` | 前端无损将 Canvas/DOM 渲染为 PDF 与高解析度图片 |
 | **后端框架** | Python 3.13 + FastAPI | 高性能异步框架，开箱即用 Pydantic 与 OpenAPI 标准 |
 | **分析型数据库** | DuckDB | 嵌入式内存 OLAP 数据库，零运维、高并发 SQL 聚合运算 |
-| **大模型 / AI 引擎** | DeepSeek V4 Flash（OpenAI 兼容接口，JSON 配置注入） | 强大自然语言理解与 JSON 结构化输出能力 |
+| **大模型 / AI 引擎** | DeepSeek V4 Flash（OpenAI 兼容接口） | 强大自然语言理解与 JSON 结构化输出能力 |
 
 ### 2.2 总体系统架构图
 

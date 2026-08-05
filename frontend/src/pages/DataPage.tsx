@@ -1,8 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Empty, Popconfirm, Space, Spin, Table, Tag, Typography, Upload } from 'antd'
-import { DeleteOutlined, InboxOutlined, ReloadOutlined } from '@ant-design/icons'
-import type { DatasetMeta, FieldSchema } from '../types'
-import { deleteDataset, fetchPreview, listDatasets, uploadDataset } from '../api/client'
+import {
+  Alert,
+  Button,
+  Card,
+  Empty,
+  Input,
+  Popconfirm,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+  Upload,
+} from 'antd'
+import { DeleteOutlined, DownloadOutlined, InboxOutlined, ReloadOutlined } from '@ant-design/icons'
+import type { ApiSource, DatasetMeta, FieldSchema } from '../types'
+import {
+  deleteDataset,
+  fetchPreview,
+  importUrl,
+  listApiSources,
+  listDatasets,
+  uploadDataset,
+} from '../api/client'
 
 const { Dragger } = Upload
 const { Title, Text } = Typography
@@ -36,6 +57,14 @@ export default function DataPage({ onSelect }: Props) {
   const [previewLoading, setPreviewLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // 公开 API 数据源导入
+  const [apiSources, setApiSources] = useState<ApiSource[]>([])
+  const [apiPreset, setApiPreset] = useState<string | undefined>()
+  const [customUrl, setCustomUrl] = useState('')
+  const [apiName, setApiName] = useState('')
+  const [apiImporting, setApiImporting] = useState(false)
+  const [apiError, setApiError] = useState('')
+
   const refresh = useCallback(async () => {
     try {
       setDatasets(await listDatasets())
@@ -47,6 +76,12 @@ export default function DataPage({ onSelect }: Props) {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  useEffect(() => {
+    listApiSources()
+      .then(setApiSources)
+      .catch(() => setApiSources([]))
+  }, [])
 
   // 选中数据集后拉取前 100 行预览
   useEffect(() => {
@@ -94,6 +129,36 @@ export default function DataPage({ onSelect }: Props) {
     }
   }
 
+  const handleApiImport = async () => {
+    const preset = apiSources.find((s) => s.id === apiPreset)
+    const url = customUrl.trim() || preset?.url
+    if (!url) {
+      setApiError('请选择预设数据源或填写 API 地址')
+      return
+    }
+    setApiError('')
+    setApiImporting(true)
+    try {
+      const meta = await importUrl(
+        url,
+        preset?.params ?? {},
+        apiName.trim() || preset?.sample_name || undefined,
+        50000,
+        preset?.record_path ?? undefined,
+      )
+      setSelected(meta)
+      onSelect(meta)
+      void refresh()
+      setCustomUrl('')
+      setApiName('')
+      setApiPreset(undefined)
+    } catch (e) {
+      setApiError((e as Error).message)
+    } finally {
+      setApiImporting(false)
+    }
+  }
+
   const previewColumns = selected
     ? selected.schema.map((f: FieldSchema) => ({
         title: `${f.name} (${f.type})`,
@@ -122,6 +187,45 @@ export default function DataPage({ onSelect }: Props) {
         {error && <Alert type="error" title={error} showIcon style={{ marginTop: 12 }} />}
       </Card>
 
+      <Card title="从公开 API 导入数据集">
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+          <Text type="secondary">
+            拉取公开数据源（如气象、宏观经济等）生成数据集，免费无需 Key；也可直接填写任意公开 API 地址。
+          </Text>
+          <Select
+            style={{ width: '100%' }}
+            placeholder="选择预设数据源（可选）"
+            value={apiPreset}
+            onChange={setApiPreset}
+            allowClear
+            options={apiSources.map((s) => ({
+              value: s.id,
+              label: `${s.name}（${s.description}）`,
+            }))}
+          />
+          <Input
+            placeholder="或直接填写公开 API URL（如 https://api.example.com/v1/data）"
+            value={customUrl}
+            onChange={(e) => setCustomUrl(e.target.value)}
+          />
+          <Input
+            placeholder="数据集名称（可选，默认取源名称）"
+            value={apiName}
+            onChange={(e) => setApiName(e.target.value)}
+          />
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={apiImporting}
+            onClick={() => void handleApiImport()}
+            disabled={!apiPreset && !customUrl.trim()}
+          >
+            拉取并导入
+          </Button>
+          {apiError && <Alert type="error" title={apiError} showIcon />}
+        </Space>
+      </Card>
+
       <Card
         title="已加载数据集"
         extra={
@@ -142,6 +246,13 @@ export default function DataPage({ onSelect }: Props) {
             columns={[
               { title: '数据集 ID', dataIndex: 'dataset_id', key: 'dataset_id' },
               { title: '文件名', dataIndex: 'filename', key: 'filename' },
+              {
+                title: '来源',
+                dataIndex: 'source',
+                key: 'source',
+                render: (v?: string) =>
+                  v === 'api' ? <Tag color="green">API</Tag> : <Tag>文件</Tag>,
+              },
               { title: '行数', dataIndex: 'row_count', key: 'row_count' },
               { title: '列数', dataIndex: 'column_count', key: 'column_count' },
               {

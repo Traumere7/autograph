@@ -1,5 +1,5 @@
 /** 后端 REST API 客户端 */
-import type { DatasetMeta, NLGenerateResponse, UploadResponse } from '../types'
+import type { ApiSource, DatasetMeta, NLGenerateResponse, UploadResponse } from '../types'
 
 const BASE = '/api'
 
@@ -38,6 +38,34 @@ export async function listDatasets(): Promise<DatasetMeta[]> {
 /** 删除数据集 */
 export async function deleteDataset(datasetId: string): Promise<void> {
   await request<{ code: number }>(`/dataset/${datasetId}`, { method: 'DELETE' })
+}
+
+/** 获取内置公开 API 数据源预设 */
+export async function listApiSources(): Promise<ApiSource[]> {
+  const resp = await request<{ code: number; data: ApiSource[] }>('/dataset/sources')
+  return resp.data
+}
+
+/** 从公开 API 数据源导入数据集 */
+export async function importUrl(
+  url: string,
+  params: Record<string, string>,
+  name?: string,
+  maxRows = 50000,
+  recordPath?: string,
+): Promise<DatasetMeta> {
+  const resp = await request<UploadResponse>('/dataset/import-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      url,
+      params,
+      name,
+      max_rows: maxRows,
+      record_path: recordPath ?? null,
+    }),
+  })
+  return resp.data
 }
 
 /** 获取数据集前 N 行预览 */

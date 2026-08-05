@@ -1,6 +1,7 @@
-"""数据集相关 API：上传（流式+大小限制）/ 列表 / 预览 / 数据行 / 删除。"""
+"""数据集相关 API：上传（流式+大小限制）/ 列表 / 预览 / 数据行 / 删除 / API 数据源导入。"""
 from __future__ import annotations
 
+import asyncio
 import uuid
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from ..config import get_settings
 from ..core.duckdb_engine import engine
 from ..core.logging import logger
-from ..models.schemas import UploadResponse
+from ..models.schemas import ImportUrlRequest, UploadResponse
 from ..services import dataset_service
 
 router = APIRouter(prefix="/api/dataset", tags=["dataset"])
@@ -57,6 +58,32 @@ async def upload_dataset(file: UploadFile = File(...)):
 @router.get("/list")
 async def list_datasets():
     return {"code": 200, "data": engine.list_datasets()}
+
+
+@router.get("/sources")
+async def list_api_sources():
+    """返回内置的公开 API 数据源预设（免费、无需 Key）。"""
+    return {"code": 200, "data": dataset_service.PRESET_SOURCES}
+
+
+@router.post("/import-url", response_model=UploadResponse)
+async def import_url(req: ImportUrlRequest):
+    """从公开 API 数据源导入数据集（后端拉取，绕开浏览器 CORS）。"""
+    try:
+        data = await asyncio.to_thread(
+            dataset_service.ingest_from_url,
+            req.url,
+            req.params,
+            req.name,
+            req.max_rows,
+            req.record_path,
+        )
+        return UploadResponse(data={"dataset_id": data["dataset_id"], **data})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:  # noqa: BLE001
+        logger.exception("API 数据源导入失败 url=%s", req.url)
+        raise HTTPException(status_code=502, detail=f"API 数据源导入失败: {e}")
 
 
 @router.delete("/{dataset_id}")
