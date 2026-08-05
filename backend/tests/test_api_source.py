@@ -156,7 +156,9 @@ def test_sources_endpoint() -> None:
     assert r.status_code == 200
     sources = r.json()["data"]
     assert len(sources) >= 2
-    assert any(s["id"] == "open-meteo" for s in sources)
+    ids = {s["id"] for s in sources}
+    assert "open-meteo" in ids
+    assert "eastmoney-gdp" in ids
 
 
 def test_import_url_endpoint_ok() -> None:

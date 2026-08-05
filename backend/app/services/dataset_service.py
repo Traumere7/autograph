@@ -44,13 +44,22 @@ PRESET_SOURCES = [
         "sample_name": "北京天气-OpenMeteo",
     },
     {
-        "id": "world-bank-gdp",
-        "name": "世界银行 · 中国 GDP（宏观经济）",
-        "description": "中国历年 GDP（现价美元），免费无需 Key",
-        "url": "https://api.worldbank.org/v2/country/CHN/indicator/NY.GDP.MKTP.CD",
-        "params": {"format": "json", "per_page": "100"},
-        "record_path": "1",
-        "sample_name": "中国GDP-世界银行",
+        "id": "eastmoney-gdp",
+        "name": "东方财富 · 中国 GDP（宏观经济）",
+        "description": "中国季度 GDP 与同比增速，国内直连免费无需 Key",
+        "url": "https://datacenter-web.eastmoney.com/api/data/v1/get",
+        "params": {
+            "reportName": "RPT_ECONOMY_GDP",
+            "columns": "ALL",
+            "pageNumber": "1",
+            "pageSize": "100",
+            "sortColumns": "REPORT_DATE",
+            "sortTypes": "-1",
+            "source": "WEB",
+            "client": "WEB",
+        },
+        "record_path": "result.data",
+        "sample_name": "中国GDP-东方财富",
     },
 ]
 
@@ -161,7 +170,11 @@ def validate_public_url(url: str) -> None:
 
 def fetch_api_json(url: str, params: dict | None = None) -> object:
     """拉取公开 API 并解析 JSON。"""
-    with httpx.Client(timeout=API_TIMEOUT_SECONDS, follow_redirects=True) as client:
+    with httpx.Client(
+        timeout=API_TIMEOUT_SECONDS,
+        follow_redirects=True,
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AutoGraph/1.0"},
+    ) as client:
         resp = client.get(url, params=params or {})
         resp.raise_for_status()
         return resp.json()

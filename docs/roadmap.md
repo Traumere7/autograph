@@ -107,7 +107,7 @@ Phase 0 基础架构 ✅ ──► Phase 1 数据接入 ──► Phase 2 AI 出
 ## Phase 7 — 公开 API 数据源接入（✅ 已完成）
 
 - [x] 后端 `POST /api/dataset/import-url`：httpx 拉取 → JSON 拍平（包裹键 / 平行数组 / record_path）→ 载入 DuckDB → CSV 缓存
-- [x] 内置预设源：Open-Meteo 气象（已验证）、世界银行 GDP 宏观（受网络环境影响）
+- [x] 内置预设源：Open-Meteo 气象、东方财富中国 GDP 宏观（均为国内/全球可直连免费源，实测通过）
 - [x] 安全：URL 协议/内网 SSRF 防护、拉取超时、行数上限（5 万默认 / 10 万封顶）
 - [x] 前端数据页「从公开 API 导入数据集」：预设源下拉 / 自定义 URL / 名称输入 / 一键导入
 - [x] 数据集元数据标注 `source=api`，列表显示来源标签；21 个新增单测（mock 网络）
